@@ -96,5 +96,5 @@ secrets.json
 local.settings.json
 docs/
 
-wwwroot/imagens/
-!wwwroot/imagens/.gitkeep
+**/wwwroot/imagens/
+!**/wwwroot/imagens/.gitkeep
