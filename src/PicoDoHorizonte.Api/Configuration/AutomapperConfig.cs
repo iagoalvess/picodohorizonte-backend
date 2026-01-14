@@ -18,7 +18,8 @@ public class AutomapperConfig : Profile
     {
         CreateMap<CategoriaModel, CategoriaDTO>().ReverseMap();
 
-        CreateMap<ImagemProdutoModel, ImagemProdutoDTO>().ReverseMap();
+        CreateMap<ImagemProdutoModel, ImagemProdutoDTO>()
+            .ForMember(dest => dest.NomeArquivo, opt => opt.MapFrom<ImagemUrlResolver, string>(src => src.NomeArquivo));
 
         CreateMap<ProdutoDTO, ProdutoModel>();
 
@@ -31,5 +32,6 @@ public class AutomapperConfig : Profile
 
         CreateMap<ProdutoAtualizarDTO, ProdutoModel>()
             .ForMember(dest => dest.Imagens, opt => opt.Ignore());
+
     }
 }

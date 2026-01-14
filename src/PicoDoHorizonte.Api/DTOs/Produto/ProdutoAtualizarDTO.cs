@@ -42,10 +42,10 @@ public class ProdutoAtualizarDTO
     /// O total de imagens (existentes + novas) não pode ultrapassar 4.
     /// </summary>
     [MaxLength(4, ErrorMessage = "O produto pode ter no máximo 4 imagens")]
-    public List<IFormFile> ImagensUpload { get; set; }
+    public List<IFormFile>? ImagensUpload { get; set; }
 
     /// <summary>
     /// IDs das imagens existentes que devem ser removidas.
     /// </summary>
-    public List<Guid> ImagensRemover { get; set; }
+    public List<Guid>? ImagensRemover { get; set; }
 }

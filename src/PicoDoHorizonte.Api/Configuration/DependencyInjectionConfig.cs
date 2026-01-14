@@ -47,7 +47,7 @@ public static class DependencyInjectionConfig
         services.AddScoped<IProdutoService, ProdutoService>();
         services.AddScoped<IImagemProdutoRepository, ImagemProdutoRepository>();
 
-        services.AddScoped<UploadService>();
+        services.AddScoped<IUploadService, AzureBlobStorageService>();
         services.AddScoped<IAuditRepository, AuditRepository>();
 
         services.AddScoped<IProdutoAnalyticsRepository, ProdutoAnalyticsRepository>();

@@ -23,7 +23,7 @@ public class ProdutosController : MainController
     private readonly IProdutoRepository _produtoRepository;
     private readonly IProdutoService _produtoService;
     private readonly IImagemProdutoRepository _imagemProdutoRepository;
-    private readonly UploadService _uploadService;
+    private readonly IUploadService _uploadService;
     private readonly IMapper _mapper;
 
     private const int MaximoImagens = 4;
@@ -34,7 +34,7 @@ public class ProdutosController : MainController
                               IProdutoService produtoService,
                               IImagemProdutoRepository imagemProdutoRepository,
                               IMapper mapper,
-                              UploadService uploadService) : base(notificador, user)
+                              IUploadService uploadService) : base(notificador, user)
     {
         _produtoRepository = produtoRepository;
         _produtoService = produtoService;
@@ -148,20 +148,14 @@ public class ProdutosController : MainController
         var ordem = 1;
         foreach (var imagemUpload in produtoDto.ImagensUpload)
         {
-            var imagemNome = $"{Guid.NewGuid()}_{imagemUpload.FileName}";
+            var nomeArquivo = $"{Guid.NewGuid()}{Path.GetExtension(imagemUpload.FileName)}";
 
-            var uploadSucesso = await _uploadService.UploadArquivo(imagemUpload, imagemNome);
-
-            if (!uploadSucesso)
-            {
-                NotificarErro($"Não foi possível realizar o upload da imagem: {imagemUpload.FileName}");
-                return CustomResponse(produtoDto);
-            }
+            await _uploadService.UploadArquivo(imagemUpload, nomeArquivo);
 
             produto.Imagens.Add(new ImagemProdutoModel
             {
                 Id = Guid.NewGuid(),
-                NomeArquivo = imagemNome,
+                NomeArquivo = nomeArquivo,
                 Ordem = ordem++
             });
         }
@@ -215,9 +209,13 @@ public class ProdutosController : MainController
             foreach (var imagemId in produtoDto.ImagensRemover)
             {
                 var imagemExistente = produtoAtualizacao.Imagens?.FirstOrDefault(i => i.Id == imagemId);
+
                 if (imagemExistente != null)
                 {
+                    await _uploadService.DeletarArquivo(imagemExistente.NomeArquivo);
+
                     await _imagemProdutoRepository.Remover(imagemId);
+                    produtoAtualizacao.Imagens.Remove(imagemExistente);
                 }
             }
             await _imagemProdutoRepository.SaveChanges();
@@ -225,35 +223,22 @@ public class ProdutosController : MainController
 
         if (produtoDto.ImagensUpload != null && produtoDto.ImagensUpload.Any())
         {
-            var maiorOrdem = produtoAtualizacao.Imagens?
-                .Where(i => produtoDto.ImagensRemover == null || !produtoDto.ImagensRemover.Contains(i.Id))
-                .Select(i => i.Ordem)
-                .DefaultIfEmpty(0)
-                .Max() ?? 0;
+            var ultimaOrdem = produtoAtualizacao.Imagens.Any() ? produtoAtualizacao.Imagens.Max(i => i.Ordem) : 0;
 
             foreach (var imagemUpload in produtoDto.ImagensUpload)
             {
-                var imagemNome = $"{Guid.NewGuid()}_{imagemUpload.FileName}";
+                var nomeArquivo = $"{Guid.NewGuid()}{Path.GetExtension(imagemUpload.FileName)}";
 
-                var uploadSucesso = await _uploadService.UploadArquivo(imagemUpload, imagemNome);
+                await _uploadService.UploadArquivo(imagemUpload, nomeArquivo);
 
-                if (!uploadSucesso)
-                {
-                    NotificarErro($"Não foi possível realizar o upload da imagem: {imagemUpload.FileName}");
-                    return CustomResponse(produtoDto);
-                }
-
-                var novaImagem = new ImagemProdutoModel
+                produtoAtualizacao.Imagens.Add(new ImagemProdutoModel
                 {
                     Id = Guid.NewGuid(),
                     ProdutoId = id,
-                    NomeArquivo = imagemNome,
-                    Ordem = ++maiorOrdem
-                };
-
-                await _imagemProdutoRepository.Adicionar(novaImagem);
+                    NomeArquivo = nomeArquivo,
+                    Ordem = ++ultimaOrdem
+                });
             }
-            await _imagemProdutoRepository.SaveChanges();
         }
 
         produtoAtualizacao.CategoriaId = produtoDto.CategoriaId;
@@ -282,6 +267,14 @@ public class ProdutosController : MainController
         var produto = await _produtoRepository.ObterProdutoComCategoria(id);
 
         if (produto == null) return NotFound();
+
+        if (produto.Imagens != null && produto.Imagens.Any())
+        {
+            foreach (var imagem in produto.Imagens)
+            {
+                await _uploadService.DeletarArquivo(imagem.NomeArquivo);
+            }
+        }
 
         await _produtoService.Remover(id);
 
