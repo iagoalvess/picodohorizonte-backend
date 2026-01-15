@@ -1,8 +1,10 @@
 ﻿using AutoMapper;
 using PicoDoHorizonte.Api.DTOs.Categorias;
+using PicoDoHorizonte.Api.DTOs.Dashboard;
 using PicoDoHorizonte.Api.DTOs.Produto;
 using PicoDoHorizonte.Business.Categoria.Models;
 using PicoDoHorizonte.Business.Produto.Models;
+using PicoDoHorizonte.Business.Produto.Models.Dashboard;
 
 namespace PicoDoHorizonte.Api.Configuration;
 
@@ -33,5 +35,7 @@ public class AutomapperConfig : Profile
         CreateMap<ProdutoAtualizarDTO, ProdutoModel>()
             .ForMember(dest => dest.Imagens, opt => opt.Ignore());
 
+        CreateMap<MetricaModel, MetricaDTO>();
+        CreateMap<MetricaTemporalModel, MetricaTemporalDTO>();
     }
 }

@@ -1,48 +1,62 @@
 using Microsoft.EntityFrameworkCore;
 using PicoDoHorizonte.Business.Produto.Interfaces;
 using PicoDoHorizonte.Business.Produto.Models;
+using PicoDoHorizonte.Business.Produto.Models.Dashboard;
 using PicoDoHorizonte.Data.Context;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
 
-namespace PicoDoHorizonte.Data.Repository.Produto
+namespace PicoDoHorizonte.Data.Repository.Produto;
+
+public class ProdutoAnalyticsRepository : Repository<ProdutoAnalyticsModel>, IProdutoAnalyticsRepository
 {
-    public class ProdutoAnalyticsRepository : IProdutoAnalyticsRepository
+    public ProdutoAnalyticsRepository(PicoDoHorizonteDbContext context) : base(context) { }
+
+    public async Task<IEnumerable<ProdutoAnalyticsModel>> ObterPorProduto(Guid produtoId)
     {
-        private readonly PicoDoHorizonteDbContext _context;
-        public ProdutoAnalyticsRepository(PicoDoHorizonteDbContext context)
-        {
-            _context = context;
-        }
+        return await DbSet.AsNoTracking()
+            .Where(p => p.ProdutoId == produtoId)
+            .OrderByDescending(p => p.DataEvento)
+            .ToListAsync();
+    }
 
-        public async Task<IEnumerable<ProdutoAnalyticsModel>> ObterPorProduto(Guid produtoId)
-        {
-            return await _context.ProdutoAnalytics.Where(a => a.ProdutoId == produtoId).ToListAsync();
-        }
+    /// <summary>
+    /// Retorna os top 10 produtos com mais eventos do tipo especificado.
+    /// Útil para Gráficos de Pizza/Barra.
+    /// </summary>
+    public async Task<List<MetricaModel>> ObterTopProdutosPorEvento(TipoEventoAnalytics tipo)
+    {
+        return await DbSet
+            .AsNoTracking()
+            .Where(a => a.TipoEvento == tipo)
+            .Include(a => a.Produto)
+            .GroupBy(a => a.Produto.Nome)
+            .Select(g => new MetricaModel
+            {
+                Label = g.Key,
+                Valor = g.Count()
+            })
+            .OrderByDescending(x => x.Valor)
+            .Take(10)
+            .ToListAsync();
+    }
 
-        public async Task Remover(Guid id)
-        {
-            var entity = await _context.ProdutoAnalytics.FindAsync(id);
-            if (entity != null)
-                _context.ProdutoAnalytics.Remove(entity);
-        }
+    /// <summary>
+    /// Retorna a evolução temporal dos eventos (agrupado por dia).
+    /// Útil para Gráficos de Linha.
+    /// </summary>
+    public async Task<List<MetricaTemporalModel>> ObterEvolucaoPorEvento(TipoEventoAnalytics tipo, int dias)
+    {
+        var dataInicio = DateTime.UtcNow.Date.AddDays(-dias);
 
-        public async Task RemoverPorProduto(Guid produtoId)
-        {
-            var analytics = _context.ProdutoAnalytics.Where(a => a.ProdutoId == produtoId);
-            _context.ProdutoAnalytics.RemoveRange(analytics);
-        }
-
-        public async Task SaveChanges()
-        {
-            await _context.SaveChangesAsync();
-        }
-
-        public void Dispose()
-        {
-            _context?.Dispose();
-        }
+        return await DbSet
+            .AsNoTracking()
+            .Where(a => a.TipoEvento == tipo && a.DataEvento >= dataInicio)
+            .GroupBy(a => a.DataEvento.Date)
+            .Select(g => new MetricaTemporalModel
+            {
+                Data = g.Key,
+                Valor = g.Count()
+            })
+            .OrderBy(x => x.Data)
+            .ToListAsync();
     }
 }

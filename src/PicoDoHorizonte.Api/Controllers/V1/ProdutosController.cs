@@ -336,23 +336,4 @@ public class ProdutosController : MainController
         var produtos = await _produtoRepository.ObterProdutosMaisPopulares(3);
         return CustomResponse(_mapper.Map<IEnumerable<ProdutoDTO>>(produtos));
     }
-
-    /// <summary>
-    /// Retorna os eventos de analytics (visualizações e interesses) de um produto.
-    /// </summary>
-    [HttpGet("{id:guid}/analytics")]
-    [Authorize(Roles = "Admin")]
-    [EnableRateLimiting(RateLimitConfig.PolicyAdmin)]
-    public async Task<ActionResult> ObterAnalyticsPorProduto(Guid id)
-    {
-        var produto = await _produtoRepository.ObterPorId(id);
-        if (produto == null) return NotFound();
-
-        var analytics = await _produtoRepository.ObterAnalyticsPorProduto(id);
-        return CustomResponse(analytics.Select(a => new {
-            a.Id,
-            a.TipoEvento,
-            a.DataEvento
-        }));
-    }
 }

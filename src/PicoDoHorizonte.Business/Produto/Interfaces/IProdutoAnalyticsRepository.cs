@@ -1,15 +1,12 @@
+using PicoDoHorizonte.Business.Interfaces;
 using PicoDoHorizonte.Business.Produto.Models;
-using System;
-using System.Collections.Generic;
-using System.Threading.Tasks;
+using PicoDoHorizonte.Business.Produto.Models.Dashboard;
 
-namespace PicoDoHorizonte.Business.Produto.Interfaces
+namespace PicoDoHorizonte.Business.Produto.Interfaces;
+
+public interface IProdutoAnalyticsRepository : IRepository<ProdutoAnalyticsModel>
 {
-    public interface IProdutoAnalyticsRepository : IDisposable
-    {
-        Task<IEnumerable<ProdutoAnalyticsModel>> ObterPorProduto(Guid produtoId);
-        Task Remover(Guid id);
-        Task RemoverPorProduto(Guid produtoId);
-        Task SaveChanges();
-    }
+    Task<IEnumerable<ProdutoAnalyticsModel>> ObterPorProduto(Guid produtoId);
+    Task<List<MetricaModel>> ObterTopProdutosPorEvento(TipoEventoAnalytics tipo);
+    Task<List<MetricaTemporalModel>> ObterEvolucaoPorEvento(TipoEventoAnalytics tipo, int dias);
 }
