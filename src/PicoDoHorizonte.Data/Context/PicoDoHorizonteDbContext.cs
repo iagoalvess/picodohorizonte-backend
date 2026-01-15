@@ -105,74 +105,129 @@ public class PicoDoHorizonteDbContext : DbContext
     /// <summary>
     /// Captura as alterações antes de persistir no banco.
     /// </summary>
-    /// <returns>Lista de entradas de auditoria pendentes.</returns>
     private List<AuditEntry> OnBeforeSaveChanges()
     {
         ChangeTracker.DetectChanges();
         var auditEntries = new List<AuditEntry>();
 
+        if (_user?.IsInRole("Admin") != true)
+            return auditEntries;
+
         foreach (var entry in ChangeTracker.Entries())
         {
-            if (entry.Entity is AuditLogModel || 
-                entry.State == EntityState.Detached || 
+            if (entry.Entity is AuditLogModel ||
+                entry.State == EntityState.Detached ||
                 entry.State == EntityState.Unchanged)
                 continue;
 
-            if (entry.Entity is not Entity entity)
-                continue;
+            var entityType = entry.Entity.GetType();
+            bool deveAuditar = false;
+
+            if (entityType == typeof(ProdutoModel) || entityType == typeof(CategoriaModel))
+            {
+                deveAuditar = true;
+            }
+            else if (entityType == typeof(UsuarioModel))
+            {
+                if (entry.State == EntityState.Modified)
+                {
+                    deveAuditar = true;
+                }
+            }
+
+            if (!deveAuditar) continue;
 
             var auditEntry = new AuditEntry(entry)
             {
-                Entidade = entry.Entity.GetType().Name.Replace("Model", ""),
-                EntidadeId = entity.Id,
+                Entidade = entityType.Name.Replace("Model", ""),
                 UsuarioId = _user?.IsAuthenticated() == true ? _user.GetUserId() : Guid.Empty
             };
 
+            if (entry.State != EntityState.Added && entry.Entity is Entity entity)
+            {
+                auditEntry.EntidadeId = entity.Id;
+            }
+
             auditEntries.Add(auditEntry);
+
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    auditEntry.TipoAcao = "Adicionar";
+                    break;
+                case EntityState.Deleted:
+                    auditEntry.TipoAcao = "Remover";
+                    break;
+                case EntityState.Modified:
+                    auditEntry.TipoAcao = "Atualizar";
+                    break;
+            }
+
+            PropertyValues? databaseValues = null;
 
             foreach (var property in entry.Properties)
             {
+                string propertyName = property.Metadata.Name;
+                if (property.Metadata.IsPrimaryKey()) continue;
                 if (property.IsTemporary)
                 {
                     auditEntry.TemporaryProperties.Add(property);
                     continue;
                 }
 
-                var propertyName = property.Metadata.Name;
-
-                if (propertyName == "Id")
-                    continue;
-
                 switch (entry.State)
                 {
                     case EntityState.Added:
-                        auditEntry.TipoAcao = "Adicionar";
                         auditEntry.ValoresNovos[propertyName] = property.CurrentValue;
                         break;
 
                     case EntityState.Deleted:
-                        auditEntry.TipoAcao = "Remover";
                         auditEntry.ValoresAntigos[propertyName] = property.OriginalValue;
                         break;
 
                     case EntityState.Modified:
-                        if (property.IsModified && !Equals(property.OriginalValue, property.CurrentValue))
+                        var original = property.OriginalValue;
+                        var current = property.CurrentValue;
+
+                        if (Equals(original, current) && property.IsModified)
                         {
-                            auditEntry.TipoAcao = "Atualizar";
-                            auditEntry.ValoresAntigos[propertyName] = property.OriginalValue;
-                            auditEntry.ValoresNovos[propertyName] = property.CurrentValue;
+                            if (databaseValues == null)
+                            {
+                                databaseValues = entry.GetDatabaseValues();
+                            }
+
+                            if (databaseValues != null)
+                            {
+                                original = databaseValues[propertyName];
+                            }
+                        }
+
+                        if (property.IsModified && !Equals(original, current))
+                        {
+                            auditEntry.ValoresAntigos[propertyName] = original;
+                            auditEntry.ValoresNovos[propertyName] = current;
                         }
                         break;
                 }
             }
         }
 
-        foreach (var auditEntry in auditEntries.Where(e => !e.HasTemporaryProperties && !string.IsNullOrEmpty(e.TipoAcao)))
+        var logsValidos = new List<AuditEntry>();
+        foreach (var auditEntry in auditEntries)
         {
-            AuditLogs.Add(auditEntry.ToAuditLog());
+            if (string.IsNullOrEmpty(auditEntry.TipoAcao)) continue;
+
+            if (auditEntry.TipoAcao == "Atualizar" && auditEntry.ValoresNovos.Count == 0) continue;
+
+            if (!auditEntry.HasTemporaryProperties)
+            {
+                AuditLogs.Add(auditEntry.ToAuditLog());
+            }
+
+            logsValidos.Add(auditEntry);
         }
 
-        return auditEntries.Where(e => e.HasTemporaryProperties).ToList();
+        return logsValidos.Where(e => e.HasTemporaryProperties).ToList();
     }
 
     /// <summary>
