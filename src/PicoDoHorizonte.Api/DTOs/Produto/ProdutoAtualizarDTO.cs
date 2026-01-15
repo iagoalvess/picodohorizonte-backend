@@ -48,4 +48,15 @@ public class ProdutoAtualizarDTO
     /// IDs das imagens existentes que devem ser removidas.
     /// </summary>
     public List<Guid>? ImagensRemover { get; set; }
+
+    /// <summary>
+    /// Lista contendo o ID da imagem e a nova posição desejada.
+    /// </summary>
+    public List<ImagemOrdemDTO>? ImagensReordenar { get; set; }
+}
+
+public class ImagemOrdemDTO
+{
+    public Guid Id { get; set; }
+    public int Ordem { get; set; }
 }

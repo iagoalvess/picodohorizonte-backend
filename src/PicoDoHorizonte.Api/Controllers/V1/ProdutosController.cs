@@ -231,13 +231,57 @@ public class ProdutosController : MainController
 
                 await _uploadService.UploadArquivo(imagemUpload, nomeArquivo);
 
-                produtoAtualizacao.Imagens.Add(new ImagemProdutoModel
+                var novaImagem = new ImagemProdutoModel
                 {
                     Id = Guid.NewGuid(),
                     ProdutoId = id,
                     NomeArquivo = nomeArquivo,
                     Ordem = ++ultimaOrdem
-                });
+                };
+
+                await _imagemProdutoRepository.Adicionar(novaImagem);
+
+                produtoAtualizacao.Imagens.Add(novaImagem);
+            }
+        }
+
+        if (produtoDto.ImagensReordenar != null && produtoDto.ImagensReordenar.Any())
+        {
+            foreach (var itemOrdem in produtoDto.ImagensReordenar)
+            {
+                var imagemAlvo = produtoAtualizacao.Imagens?.FirstOrDefault(i => i.Id == itemOrdem.Id);
+
+                if (imagemAlvo != null)
+                {
+                    imagemAlvo.Ordem = itemOrdem.Ordem;
+
+                    await _imagemProdutoRepository.Atualizar(imagemAlvo);
+                }
+            }
+        }
+
+        if (produtoAtualizacao.Imagens != null && produtoAtualizacao.Imagens.Any())
+        {
+            var imagensOrdenadas = produtoAtualizacao.Imagens.OrderBy(i => i.Ordem).ToList();
+
+            bool houveReordenacao = false;
+
+            for (int i = 0; i < imagensOrdenadas.Count; i++)
+            {
+                var ordemCorreta = i + 1;
+
+                if (imagensOrdenadas[i].Ordem != ordemCorreta)
+                {
+                    imagensOrdenadas[i].Ordem = ordemCorreta;
+
+                    await _imagemProdutoRepository.Atualizar(imagensOrdenadas[i]);
+                    houveReordenacao = true;
+                }
+            }
+
+            if (houveReordenacao)
+            {
+                await _imagemProdutoRepository.SaveChanges();
             }
         }
 
@@ -297,7 +341,8 @@ public class ProdutosController : MainController
     /// Retorna os eventos de analytics (visualizações e interesses) de um produto.
     /// </summary>
     [HttpGet("{id:guid}/analytics")]
-    [AllowAnonymous]
+    [Authorize(Roles = "Admin")]
+    [EnableRateLimiting(RateLimitConfig.PolicyAdmin)]
     public async Task<ActionResult> ObterAnalyticsPorProduto(Guid id)
     {
         var produto = await _produtoRepository.ObterPorId(id);
